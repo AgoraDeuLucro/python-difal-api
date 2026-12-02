@@ -75,10 +75,11 @@ class DifalBase:
     def _espera(tentativa: int) -> int:
         return min(DifalBase.ESPERA_MAXIMA_S, 2**tentativa)
 
-    def executar(self, operacao: Callable[[], T]) -> T:
-        """Roda a chamada. Repete em erro de rede e HTTP 5xx."""
+    def executar(self, operacao: Callable[[], T], *, repetir: bool = True) -> T:
+        """Roda a chamada. Repete em erro de rede e HTTP 5xx quando repetir é verdadeiro."""
+        tentativas = self.max_tentativas if repetir else 1
         ultimo: Exception | None = None
-        for tentativa in range(1, self.max_tentativas + 1):
+        for tentativa in range(1, tentativas + 1):
             try:
                 return operacao()
             except DifalSefazError:
@@ -88,19 +89,19 @@ class DifalBase:
                 if isinstance(status, int) and 400 <= status < 500:
                     raise DifalSefazError(str(exc), codigo=str(status)) from exc
                 ultimo = exc
-                if tentativa == self.max_tentativas:
+                if tentativa == tentativas:
                     break
                 espera = self._espera(tentativa)
                 logger.warning(
                     "Falha de rede na tentativa %s/%s: %s. Nova tentativa em %ss.",
                     tentativa,
-                    self.max_tentativas,
+                    tentativas,
                     exc,
                     espera,
                 )
                 sleep(espera)
         raise DifalSefazError(
-            f"Falha após {self.max_tentativas} tentativas: {ultimo}"
+            f"Falha após {tentativas} tentativas: {ultimo}"
         ) from ultimo
 
 

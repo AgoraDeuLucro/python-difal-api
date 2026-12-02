@@ -65,11 +65,20 @@ class Difal:
         )
         return self._provedor(dados.uf_destino).transmitir(dados)
 
-    def consultar(self, numero_recibo: str, uf_destino: str) -> Guia:
+    def consultar(
+        self,
+        numero_recibo: str,
+        uf_destino: str,
+        cnpj: str | None = None,
+    ) -> Guia:
         uf = validar_uf(uf_destino, "uf_destino")
         recibo = somente_digitos(numero_recibo)
         if not recibo:
             raise DifalValidacaoError("numero_recibo é obrigatório")
+        if cnpj is not None and cnpj.strip() and uf != "ES":
+            raise DifalValidacaoError("cnpj só é usado na consulta do DUA-e")
+        if uf == "ES":
+            return self._dua_es.consultar(recibo, uf, cnpj)
         return self._provedor(uf).consultar(recibo, uf)
 
     def consultar_regras_uf(self, uf: str, receita: str) -> dict:

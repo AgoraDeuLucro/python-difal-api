@@ -1,8 +1,16 @@
-"""DUA-e da SEFAZ-ES, manual 1.01b. O XML deste serviço não é o da GNRE."""
+"""DUA-e da SEFAZ-ES, manual 1.01b. O XML deste serviço não é o da GNRE.
+
+O envelope padrão segue as seções 4.1.2, 4.2 e 4.3 do manual: namespace
+http://www.sefaz.es.gov.br/duae, header DuaServiceHeader e o XML de negócio
+dentro de duaDadosMsg. Confira esse formato no WSDL real
+(DuaService.asmx?wsdl) antes de produção. DuaEsProvider.envelope troca o
+namespace, o header, o nome do wrapper e a SOAPAction (`acao`).
+"""
 
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
 
 import requests
 from lxml import etree
@@ -21,15 +29,27 @@ _URLS = {
     "homologacao": "https://homologacao.sefaz.es.gov.br/WsDua/DuaService.asmx",
     "producao": "https://app.sefaz.es.gov.br/WsDua/DuaService.asmx",
 }
-_OPERACOES = {
-    "emissao": ("duaEmissao", "http://www.sefaz.es.gov.br/duae/wsdl/DuaEmissao"),
-    "consulta": ("duaConsulta", "http://www.sefaz.es.gov.br/duae/wsdl/DuaConsulta"),
-    "pdf": ("duaObterPdf", "http://www.sefaz.es.gov.br/duae/wsdl/DuaObterPdf"),
+_METODOS = {
+    "emissao": "duaEmissao",
+    "consulta": "duaConsulta",
+    "pdf": "duaObterPdf",
 }
+
+
+@dataclass(frozen=True)
+class EnvelopeDua:
+    """Nomes do SOAP. O padrão é o do manual e ainda precisa do WSDL real."""
+
+    namespace: str = NS_DADOS
+    header: str = "DuaServiceHeader"
+    mensagem: str = "duaDadosMsg"
+    acao: str = "{namespace}/{metodo}"
 
 
 class DuaEsProvider(DifalBase):
     """Web Service SOAP do DUA-e. Uma chamada emite uma guia e uma receita."""
+
+    envelope = EnvelopeDua()
 
     def transmitir(self, dados: DadosGuia) -> Guia:
         validar_uf(dados.uf_destino, "uf_destino")
@@ -37,20 +57,25 @@ class DuaEsProvider(DifalBase):
         resposta = self._postar("emissao", elemento)
         return interpretar_dua(resposta, _xml(resposta))
 
-    def consultar(self, numero_recibo: str, uf_destino: str) -> Guia:
+    def consultar(
+        self,
+        numero_recibo: str,
+        uf_destino: str,
+        cnpj: str | None = None,
+    ) -> Guia:
         validar_uf(uf_destino, "uf_destino")
         recibo = somente_digitos(numero_recibo)
         if not recibo:
             raise DifalValidacaoError("numero_recibo é obrigatório")
-        cnpj = self._cnpj_pessoa()
+        cnpj_pessoa = self._cnpj_pessoa(cnpj)
         resposta = self._postar(
             "consulta",
-            xml_consulta(recibo, cnpj, self._codigo_ambiente()),
+            xml_consulta(recibo, cnpj_pessoa, self._codigo_ambiente()),
         )
         guia = interpretar_dua(resposta, _xml(resposta), numero_recibo=recibo)
         if guia.status != "emitida":
             return guia
-        return self._anexar_pdf(guia, recibo, cnpj)
+        return self._anexar_pdf(guia, recibo, cnpj_pessoa)
 
     def _anexar_pdf(self, guia: Guia, numero_recibo: str, cnpj: str) -> Guia:
         try:
@@ -68,44 +93,47 @@ class DuaEsProvider(DifalBase):
             guia.mensagens.extend(pdf.mensagens)
         return guia
 
-    def _cnpj_pessoa(self) -> str:
-        informado = os.environ.get("DIFAL_ES_CNPJ_PESSOA")
+    def _cnpj_pessoa(self, informado: str | None = None) -> str:
         if informado is not None and informado.strip():
-            cnpj = somente_digitos(informado)
-            if len(cnpj) != 14:
-                raise DifalValidacaoError("DIFAL_ES_CNPJ_PESSOA deve ter 14 dígitos")
-            return cnpj
+            return _cnpj_14(informado, "cnpj")
+        ambiente = os.environ.get("DIFAL_ES_CNPJ_PESSOA")
+        if ambiente is not None and ambiente.strip():
+            return _cnpj_14(ambiente, "DIFAL_ES_CNPJ_PESSOA")
         if self.cnpj_certificado:
             return self.cnpj_certificado
         raise DifalValidacaoError(
-            "Informe DIFAL_ES_CNPJ_PESSOA ou use um certificado e-CNPJ com o CNPJ"
+            "Informe o cnpj, DIFAL_ES_CNPJ_PESSOA ou use um certificado e-CNPJ com o CNPJ"
         )
 
     def _codigo_ambiente(self) -> str:
         return "1" if self.ambiente == "producao" else "2"
 
     def _postar(self, operacao: str, dados: etree._Element) -> etree._Element:
-        metodo, namespace = _OPERACOES[operacao]
-        envelope = envelope_soap(metodo, namespace, dados)
+        metodo = _METODOS[operacao]
+        config = self.envelope
+        envelope = envelope_soap(metodo, dados, config)
+        acao = config.acao.format(namespace=config.namespace, metodo=metodo)
         headers = {
-            "Content-Type": (
-                f'application/soap+xml; charset=utf-8; action="{namespace}/{metodo}"'
-            )
+            "Content-Type": f'application/soap+xml; charset=utf-8; action="{acao}"'
         }
 
         def chamar() -> etree._Element:
             response = self.transport.post_xml(_URLS[self.ambiente], envelope, headers)
             status = response.status_code
-            if status >= 500:
-                raise requests.HTTPError(f"HTTP {status}")
             if status >= 400:
-                raise DifalSefazError(
-                    f"HTTP {status} sem corpo de negócio",
-                    codigo=str(status),
-                )
+                corpo = _corpo_se_houver(response.content)
+                if corpo is not None:
+                    return corpo
+                if status < 500:
+                    raise DifalSefazError(
+                        f"HTTP {status} sem corpo de negócio",
+                        codigo=str(status),
+                    )
+                raise requests.HTTPError(f"HTTP {status}")
             return elemento_negocio(response.content)
 
-        return self.executar(chamar)
+        # 5xx sem corpo, timeout e erro de conexão: só a consulta repete.
+        return self.executar(chamar, repetir=operacao == "consulta")
 
 
 def xml_emissao(dados: DadosGuia, ambiente: str) -> etree._Element:
@@ -161,7 +189,13 @@ def xml_pdf(numero_recibo: str, cnpj: str, ambiente: str) -> etree._Element:
     return raiz
 
 
-def envelope_soap(metodo: str, namespace: str, dados: etree._Element) -> etree._Element:
+def envelope_soap(
+    metodo: str,
+    dados: etree._Element,
+    config: EnvelopeDua | None = None,
+) -> etree._Element:
+    config = config or EnvelopeDua()
+    namespace = config.namespace
     envelope = etree.Element(
         f"{{{NS_SOAP}}}Envelope",
         nsmap={"soap": NS_SOAP},
@@ -169,14 +203,19 @@ def envelope_soap(metodo: str, namespace: str, dados: etree._Element) -> etree._
     cabecalho = etree.SubElement(envelope, f"{{{NS_SOAP}}}Header")
     controle = etree.SubElement(
         cabecalho,
-        f"{{{namespace}}}duaServiceHeader",
+        f"{{{namespace}}}{config.header}",
         nsmap={None: namespace},
     )
     versao = etree.SubElement(controle, f"{{{namespace}}}versao")
     versao.text = VERSAO
     corpo = etree.SubElement(envelope, f"{{{NS_SOAP}}}Body")
-    chamada = etree.SubElement(corpo, f"{{{namespace}}}{metodo}")
-    chamada.append(dados)
+    chamada = etree.SubElement(
+        corpo,
+        f"{{{namespace}}}{metodo}",
+        nsmap={None: namespace},
+    )
+    mensagem = etree.SubElement(chamada, f"{{{namespace}}}{config.mensagem}")
+    mensagem.append(dados)
     return envelope
 
 
@@ -207,17 +246,41 @@ def elemento_negocio(conteudo: bytes) -> etree._Element:
         raiz = etree.fromstring(conteudo)
     except etree.XMLSyntaxError as exc:
         raise DifalSefazError("Resposta SOAP inválida") from exc
-    falha = _fault(raiz)
-    if falha is not None:
-        codigo, mensagem = falha
-        raise DifalSefazError(mensagem, codigo=codigo)
+    _recusar_fault(raiz)
+    nodo = _buscar_negocio(raiz)
+    if nodo is None:
+        raise DifalSefazError("Resposta SOAP sem corpo de negócio do DUA-e")
+    return nodo
+
+
+def _corpo_se_houver(conteudo: bytes) -> etree._Element | None:
+    """Elemento de negócio, Fault como erro, ou None quando não há corpo SOAP."""
+    if not conteudo or not conteudo.strip():
+        return None
+    try:
+        raiz = etree.fromstring(conteudo)
+    except etree.XMLSyntaxError:
+        return None
+    _recusar_fault(raiz)
+    return _buscar_negocio(raiz)
+
+
+def _buscar_negocio(raiz: etree._Element) -> etree._Element | None:
     for nodo in raiz.iter():
         if _nome(nodo) in {"retemisdua", "retconsdua", "retobterpdfdua", "emisdua"}:
             return nodo
     for nodo in raiz.iter():
         if _nome(nodo) == "cstat":
             return nodo.getparent()
-    raise DifalSefazError("Resposta SOAP sem corpo de negócio do DUA-e")
+    return None
+
+
+def _recusar_fault(raiz: etree._Element) -> None:
+    falha = _fault(raiz)
+    if falha is None:
+        return
+    codigo, mensagem = falha
+    raise DifalSefazError(mensagem, codigo=codigo)
 
 
 def _tag(
@@ -271,6 +334,13 @@ def _mensagem(codigo: str, descricao: str) -> list[str]:
     if codigo and descricao:
         return [f"{codigo}: {descricao}"]
     return [codigo or descricao]
+
+
+def _cnpj_14(valor: str, campo: str) -> str:
+    cnpj = somente_digitos(valor)
+    if len(cnpj) != 14:
+        raise DifalValidacaoError(f"{campo} deve ter 14 dígitos")
+    return cnpj
 
 
 def _fault(raiz: etree._Element) -> tuple[str | None, str] | None:

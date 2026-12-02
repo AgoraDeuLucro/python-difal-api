@@ -33,8 +33,8 @@ def test_es_usa_o_provider_do_dua(difal, monkeypatch):
         chamadas.append(("transmitir", dados.uf_destino))
         return "ok"
 
-    def consultar(numero_recibo, uf_destino):
-        chamadas.append(("consultar", uf_destino, numero_recibo))
+    def consultar(numero_recibo, uf_destino, cnpj=None):
+        chamadas.append(("consultar", uf_destino, numero_recibo, cnpj))
         return "ok"
 
     monkeypatch.setattr(difal._dua_es, "transmitir", transmitir)
@@ -48,7 +48,7 @@ def test_es_usa_o_provider_do_dua(difal, monkeypatch):
     assert difal.consultar("4005802591", "ES") == "ok"
     assert chamadas == [
         ("transmitir", "ES"),
-        ("consultar", "ES", "4005802591"),
+        ("consultar", "ES", "4005802591", None),
     ]
     with pytest.raises(NotImplementedError, match="UF ainda não suportada"):
         difal.consultar_regras_uf("ES", "100102")
