@@ -25,7 +25,7 @@ Há um modelo em [.env.example](.env.example).
 
 `Difal` também aceita `certificado` e `senha` no construtor. Se vierem vazios, as variáveis acima são lidas.
 
-O ambiente padrão é `homologacao` (`https://www.testegnre.pe.gov.br`). O portal de homologação usa um certificado de servidor autoassinado, então a verificação TLS do servidor fica desligada só nesse ambiente. Em `producao` (`https://www.gnre.pe.gov.br`) a verificação TLS permanece ligada.
+O ambiente padrão é `homologacao`. Nesse ambiente a verificação TLS do servidor fica desligada em todos os providers, não só na GNRE. Em `producao` a verificação permanece ligada. O host da GNRE em homologação é `https://www.testegnre.pe.gov.br` e em produção `https://www.gnre.pe.gov.br`.
 
 ## Exemplo
 
@@ -69,7 +69,11 @@ regras = difal.consultar_regras_uf("MG", "100102")
 print(regras["situacao"], regras["receitas"])
 ```
 
-No Espírito Santo, a receita `100102` usa o serviço `3867` (receita `386-7`, ICMS diferencial de alíquota). Informe a área em `campos_extras` com o código `cArea`. O município precisa ter 5 dígitos. A receita `100129` (FCP, receita estadual `162-7`) também exige `CampoExtra` com código `cServ`, porque a SEFAZ não publica esse código de serviço. A consulta usa o CNPJ do certificado. Se o contribuinte for outro, defina `DIFAL_ES_CNPJ_PESSOA`.
+No Espírito Santo, a receita `100102` usa o serviço `3867` (receita `386-7`, ICMS diferencial de alíquota). Informe a área em `campos_extras` com o código `cArea`. O município precisa ter 5 dígitos. A receita `100129` (FCP, receita estadual `162-7`) também exige `CampoExtra` com código `cServ`, porque a SEFAZ não publica esse código de serviço. A consulta usa, nesta ordem, o `cnpj` informado em `consultar`, a variável `DIFAL_ES_CNPJ_PESSOA` e o CNPJ do certificado.
+
+O envelope SOAP segue o manual 1.01b (seções 4.1.2, 4.2 e 4.3): namespace `http://www.sefaz.es.gov.br/duae`, header `DuaServiceHeader` e o XML de negócio dentro de `duaDadosMsg`. A SOAPAction padrão é `{namespace}/{metodo}`. Confira esse formato e a `soapAction` no WSDL real (`DuaService.asmx?wsdl`) antes de produção. `DuaEsProvider.envelope` troca o namespace, o header, o nome do wrapper e a action (`acao`).
+
+A emissão e o PDF do DUA-e não são repetidos. Só a consulta repete, e apenas em HTTP 5xx sem corpo SOAP, timeout ou erro de conexão. HTTP 4xx sem corpo vira `DifalSefazError` na primeira tentativa. Fault também não é repetido. XML de negócio com `cStat`, mesmo em 4xx ou 5xx, volta como `Guia`.
 
 ```python
 guia = difal.transmitir(
@@ -96,7 +100,7 @@ São Paulo levanta `NotImplementedError` em `transmitir` e `consultar`. `consult
 | `DifalValidacaoError` | UF, receita, chave, CNPJ ou outro campo de entrada inválido. |
 | `DifalSefazError` | Falha SOAP ou HTTP sem corpo de negócio, depois do retry. |
 
-Erro de rede e HTTP 5xx são repetidos até 5 vezes. A espera entre as tentativas dobra a partir de 2 segundos e não passa de 60. HTTP 4xx e fault SOAP não são repetidos.
+Erro de rede e HTTP 5xx são repetidos até 5 vezes. No DUA-e, a repetição fica só na consulta e só em HTTP 5xx sem corpo SOAP, timeout ou erro de conexão. A espera entre as tentativas dobra a partir de 2 segundos e não passa de 60. Fault SOAP e HTTP 4xx sem corpo não são repetidos.
 
 ## Testes
 
