@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TResultLote_GNRE xmlns="http://www.gnre.pe.gov.br">
+  <ambiente>2</ambiente>
+  <situacaoProcess>
+    <codigo>402</codigo>
+    <descricao>Lote processado com sucesso</descricao>
+  </situacaoProcess>
+  <resultado>
+    <guia>
+      <situacaoGuia>0</situacaoGuia>
+      <linhaDigitavel>85810000001500000001234567890123456789012345</linhaDigitavel>
+      <codigoBarras>85810000001500000001234567890123456789012345</codigoBarras>
+      <qrcodePayload>00020126580014BR.GOV.BCB.PIX</qrcodePayload>
+    </guia>
+    <pdfGuias>JVBERi0xLjQ=</pdfGuias>
+  </resultado>
+</TResultLote_GNRE>
