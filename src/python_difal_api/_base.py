@@ -12,6 +12,7 @@ from typing import Callable, TypeVar
 
 import requests
 import urllib3
+from cryptography import x509
 from cryptography.hazmat.primitives.serialization import (
     Encoding,
     NoEncryption,
@@ -54,7 +55,7 @@ class DifalBase:
             prefix="difal-cert-",
             ignore_cleanup_errors=True,
         )
-        cert_path, key_path = _materializar_certificado(
+        cert_path, key_path, self.cnpj_certificado = _materializar_certificado(
             _caminho_certificado(certificado),
             _senha_certificado(senha),
             Path(self._dir.name),
@@ -121,7 +122,9 @@ def _senha_certificado(senha: str | None) -> bytes:
     return senha.encode("utf-8")
 
 
-def _materializar_certificado(origem: Path, senha: bytes, destino: Path) -> tuple[Path, Path]:
+def _materializar_certificado(
+    origem: Path, senha: bytes, destino: Path
+) -> tuple[Path, Path, str | None]:
     try:
         conteudo = origem.read_bytes()
     except OSError as exc:
@@ -141,7 +144,30 @@ def _materializar_certificado(origem: Path, senha: bytes, destino: Path) -> tupl
     key_path.write_bytes(
         chave.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption())
     )
-    return cert_path, key_path
+    return cert_path, key_path, _cnpj_do_certificado(certificado)
+
+
+_OID_CNPJ = "2.16.76.1.3.3"
+
+
+def _cnpj_do_certificado(certificado) -> str | None:
+    """CNPJ do otherName exigido pelo DUA-e. Ausente em certificado de teste."""
+    try:
+        san = certificado.extensions.get_extension_for_class(
+            x509.SubjectAlternativeName
+        ).value
+    except x509.ExtensionNotFound:
+        return None
+    for nome in san:
+        if not isinstance(nome, x509.OtherName):
+            continue
+        if nome.type_id.dotted_string != _OID_CNPJ:
+            continue
+        texto = nome.value.decode("latin-1", errors="ignore")
+        digitos = "".join(caractere for caractere in texto if caractere.isdigit())
+        if len(digitos) >= 14:
+            return digitos[-14:]
+    return None
 
 
 def _recusar_certificado_fora_da_validade(certificado) -> None:

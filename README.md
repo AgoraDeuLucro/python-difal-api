@@ -2,7 +2,7 @@
 
 Cliente Python para transmitir e consultar guias de DIFAL do ICMS. A biblioteca fala com o serviço do governo e devolve uma `Guia`. Não grava, não pagina e não controla fila: isso fica com o backend que importa o pacote.
 
-São Paulo (DARE) e Espírito Santo (DUA) ainda não estão implementados. As demais UFs usam a GNRE Nacional, versão 2.00.
+Espírito Santo usa o DUA-e da SEFAZ-ES. As demais UFs, exceto São Paulo, usam a GNRE Nacional, versão 2.00. São Paulo aguarda a documentação oficial da SEFAZ-SP; o pedido de acesso é feito em `api_dare_icms@fazenda.sp.gov.br`.
 
 ## Instalação
 
@@ -69,7 +69,24 @@ regras = difal.consultar_regras_uf("MG", "100102")
 print(regras["situacao"], regras["receitas"])
 ```
 
-`SP` e `ES` levantam `NotImplementedError` em `transmitir`, `consultar` e `consultar_regras_uf`.
+No Espírito Santo, a receita `100102` usa o serviço `3867` (receita `386-7`, ICMS diferencial de alíquota). Informe a área em `campos_extras` com o código `cArea`. O município precisa ter 5 dígitos. A receita `100129` (FCP, receita estadual `162-7`) também exige `CampoExtra` com código `cServ`, porque a SEFAZ não publica esse código de serviço. A consulta usa o CNPJ do certificado. Se o contribuinte for outro, defina `DIFAL_ES_CNPJ_PESSOA`.
+
+```python
+guia = difal.transmitir(
+    uf_destino="ES",
+    valor=Decimal("150.00"),
+    chave_nfe="35260612345678000199550010000000011234567890",
+    vencimento=date(2026, 12, 15),
+    cnpj_emitente="12345678000199",
+    razao_social_emitente="Empresa Exemplo LTDA",
+    uf_emitente="SP",
+    municipio_emitente="57053",
+    endereco_emitente="Rua Exemplo, 100",
+    campos_extras=[CampoExtra(codigo="cArea", valor="1902")],
+)
+```
+
+São Paulo levanta `NotImplementedError` em `transmitir` e `consultar`. `consultar_regras_uf` continua sem implementação para SP e ES.
 
 ## Erros
 
