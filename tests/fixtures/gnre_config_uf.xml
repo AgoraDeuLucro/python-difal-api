@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TConfigUf xmlns="http://www.gnre.pe.gov.br">
+  <ambiente>2</ambiente>
+  <uf>MG</uf>
+  <situacaoConsulta>
+    <codigo>450</codigo>
+    <descricao>Consulta realizada com sucesso</descricao>
+  </situacaoConsulta>
+  <receitas>
+    <receita codigo="100102">
+      <descricao>ICMS Consumidor Final nao contribuinte - DIFAL</descricao>
+      <exigeDetalhamentoReceita>N</exigeDetalhamentoReceita>
+      <exigeDocumentoOrigem>S</exigeDocumentoOrigem>
+    </receita>
+  </receitas>
+</TConfigUf>
