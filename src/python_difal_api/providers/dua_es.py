@@ -52,6 +52,22 @@ class DuaEsProvider(DifalBase):
     envelope = EnvelopeDua()
 
     def transmitir(self, dados: DadosGuia) -> Guia:
+        """
+        Emite uma guia DUA-e na SEFAZ-ES (duaEmissao), sem retry.
+
+        Args:
+            dados (DadosGuia): Dados da guia; município com 5 dígitos e CampoExtra
+                cArea obrigatório; receita 100129 exige também cServ.
+
+        Returns:
+            Guia: Guia com status emitida (cStat 104/105/106) ou rejeitado.
+
+        Raises:
+            DifalValidacaoError: quando a UF, o município ou os campos extras são inválidos.
+            DifalSefazError: quando a resposta SOAP/HTTP falha sem corpo de negócio.
+
+        Documentação: Manual DUA-e 1.01b da SEFAZ-ES.
+        """
         validar_uf(dados.uf_destino, "uf_destino")
         elemento = xml_emissao(dados, self._codigo_ambiente())
         resposta = self._postar("emissao", elemento)
@@ -63,6 +79,26 @@ class DuaEsProvider(DifalBase):
         uf_destino: str,
         cnpj: str | None = None,
     ) -> Guia:
+        """
+        Consulta um DUA-e pelo número (duaConsulta) e anexa o PDF se estiver emitido.
+
+        O CNPJ da pessoa segue a ordem: argumento cnpj, variável DIFAL_ES_CNPJ_PESSOA
+        ou CNPJ do certificado. Falha ao obter o PDF só acrescenta mensagem na Guia.
+
+        Args:
+            numero_recibo (str): Número do DUA/recibo a consultar.
+            uf_destino (str): UF de destino (deve ser válida).
+            cnpj (str, optional): CNPJ da pessoa; se omitido, usa env ou certificado.
+
+        Returns:
+            Guia: Situação da consulta; se emitida, tenta incluir pdf_base64.
+
+        Raises:
+            DifalValidacaoError: quando o recibo está vazio ou o CNPJ não pode ser resolvido.
+            DifalSefazError: quando a consulta SOAP/HTTP falha sem corpo de negócio.
+
+        Documentação: Manual DUA-e 1.01b da SEFAZ-ES.
+        """
         validar_uf(uf_destino, "uf_destino")
         recibo = somente_digitos(numero_recibo)
         if not recibo:

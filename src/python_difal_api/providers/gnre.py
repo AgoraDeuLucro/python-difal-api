@@ -55,6 +55,22 @@ class GnreProvider(DifalBase):
     """Web Service SOAP da GNRE. Uma chamada envia uma guia e uma receita."""
 
     def consultar_regras_uf(self, uf: str, receita: str) -> dict:
+        """
+        Consulta a configuração da receita DIFAL na UF via GnreConfigUF.
+
+        Args:
+            uf (str): UF favorecida a consultar.
+            receita (str): Código da receita (100102 ou 100129).
+
+        Returns:
+            dict: Configuração com ambiente, uf, situacao, receitas e raw.
+
+        Raises:
+            DifalValidacaoError: quando a UF ou a receita são inválidas.
+            DifalSefazError: quando a resposta SOAP/HTTP falha sem corpo de negócio.
+
+        Documentação: Manual GNRE Nacional 2.00.
+        """
         uf_normalizada = validar_uf(uf, "uf")
         receita_normalizada = _receita(receita)
         elemento = xml_consulta_config(uf_normalizada, receita_normalizada, self._codigo_ambiente())
@@ -62,11 +78,42 @@ class GnreProvider(DifalBase):
         return interpretar_config(resposta, _xml(resposta))
 
     def transmitir(self, dados: DadosGuia) -> Guia:
+        """
+        Envia um lote GNRE 2.00 com uma guia e uma receita (GnreLoteRecepcao).
+
+        Args:
+            dados (DadosGuia): Dados já validados da guia a transmitir.
+
+        Returns:
+            Guia: Guia com status recebido (código 100 e recibo) ou rejeitado.
+
+        Raises:
+            DifalSefazError: quando a resposta SOAP/HTTP falha sem corpo de negócio.
+
+        Documentação: Manual GNRE Nacional 2.00.
+        """
         elemento = xml_lote(dados, self._codigo_ambiente())
         resposta = self._postar("recepcao", elemento)
         return interpretar_recepcao(resposta, _xml(resposta))
 
     def consultar(self, numero_recibo: str, uf_destino: str) -> Guia:
+        """
+        Consulta o resultado do lote GNRE pelo recibo (GnreResultadoLote).
+
+        Args:
+            numero_recibo (str): Número do recibo do lote.
+            uf_destino (str): UF favorecida (validada; não entra no XML de consulta).
+
+        Returns:
+            Guia: Situação do lote/guia (emitida, processando ou rejeitado), com
+                linha digitável, código de barras, PIX e PDF quando presentes.
+
+        Raises:
+            DifalValidacaoError: quando a UF é inválida ou o recibo está vazio.
+            DifalSefazError: quando a resposta SOAP/HTTP falha sem corpo de negócio.
+
+        Documentação: Manual GNRE Nacional 2.00.
+        """
         validar_uf(uf_destino, "uf_destino")
         recibo = somente_digitos(numero_recibo)
         if not recibo:
