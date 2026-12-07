@@ -28,7 +28,40 @@ CODIGOS_DIFAL = {
 
 class DareSpProvider(DifalBase):
     def transmitir(self, dados: DadosGuia) -> Guia:
+        """
+        Transmite guia DARE-SP. Ainda não implementado.
+
+        Args:
+            dados (DadosGuia): Dados da guia (ignorados neste stub).
+
+        Returns:
+            Guia: Nunca retorna; o método sempre falha.
+
+        Raises:
+            NotImplementedError: sempre, pois a API DARE-SP aguarda documentação
+                oficial da SEFAZ-SP/Prodesp.
+
+        Documentação: Documentação oficial SEFAZ-SP/Prodesp ainda não publicada;
+        contato api_dare_icms@fazenda.sp.gov.br.
+        """
         raise NotImplementedError(_MENSAGEM)
 
     def consultar(self, numero_recibo: str, uf_destino: str) -> Guia:
+        """
+        Consulta guia DARE-SP. Ainda não implementado.
+
+        Args:
+            numero_recibo (str): Número do recibo (ignorado neste stub).
+            uf_destino (str): UF de destino (ignorada neste stub).
+
+        Returns:
+            Guia: Nunca retorna; o método sempre falha.
+
+        Raises:
+            NotImplementedError: sempre, pois a API DARE-SP aguarda documentação
+                oficial da SEFAZ-SP/Prodesp.
+
+        Documentação: Documentação oficial SEFAZ-SP/Prodesp ainda não publicada;
+        contato api_dare_icms@fazenda.sp.gov.br.
+        """
         raise NotImplementedError(_MENSAGEM)

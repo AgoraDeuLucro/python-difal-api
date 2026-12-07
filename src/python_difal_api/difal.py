@@ -48,6 +48,39 @@ class Difal:
         referencia: date | str | None = None,
         campos_extras: Sequence[CampoExtra] | None = None,
     ) -> Guia:
+        """
+        Transmite uma guia de DIFAL para a UF de destino.
+
+        Monta os dados da guia, escolhe o provedor (GNRE, DUA-e ou DARE-SP)
+        conforme a UF e devolve a Guia retornada pelo serviço.
+
+        Args:
+            uf_destino (str): UF favorecida da guia.
+            valor (Decimal | str): Valor do DIFAL.
+            chave_nfe (str): Chave da NF-e com 44 dígitos.
+            vencimento (date | str): Data de vencimento da guia.
+            cnpj_emitente (str): CNPJ do emitente com 14 dígitos.
+            receita (str): Código da receita (100102 ou 100129). Padrão: 100102.
+            razao_social_emitente (str): Razão social do emitente.
+            uf_emitente (str): UF do emitente.
+            municipio_emitente (str): Código do município do emitente.
+            endereco_emitente (str): Endereço do emitente.
+            cep_emitente (str, optional): CEP com 8 dígitos, se informado.
+            referencia (date | str, optional): Mês/ano de referência; se omitido, usa o vencimento.
+            campos_extras (Sequence[CampoExtra], optional): Campos extras exigidos pela UF.
+
+        Returns:
+            Guia: Resultado da transmissão (status, recibo, mensagens e raw).
+
+        Raises:
+            DifalValidacaoError: quando algum campo de entrada é inválido.
+            DifalSefazError: quando a chamada SOAP/HTTP falha sem corpo de negócio.
+            NotImplementedError: quando a UF de destino é SP (DARE-SP ainda não implementado).
+            DifalCredencialError: quando o certificado e-CNPJ não pode ser carregado.
+
+        Documentação: Manual GNRE Nacional 2.00 (demais UFs), Manual DUA-e 1.01b (ES);
+        DARE-SP sem manual oficial publicado.
+        """
         dados = montar_dados_guia(
             uf_destino,
             valor,
@@ -71,6 +104,27 @@ class Difal:
         uf_destino: str,
         cnpj: str | None = None,
     ) -> Guia:
+        """
+        Consulta o resultado de uma guia pelo número do recibo.
+
+        Args:
+            numero_recibo (str): Número do recibo retornado na transmissão.
+            uf_destino (str): UF usada na transmissão (define o provedor).
+            cnpj (str, optional): CNPJ da pessoa na consulta do DUA-e; só é aceito para ES.
+
+        Returns:
+            Guia: Situação atual da guia (status, linha digitável, PIX, PDF quando houver).
+
+        Raises:
+            DifalValidacaoError: quando a UF é inválida, o recibo está vazio ou cnpj
+                é informado fora do Espírito Santo.
+            DifalSefazError: quando a chamada SOAP/HTTP falha sem corpo de negócio.
+            NotImplementedError: quando a UF de destino é SP (DARE-SP ainda não implementado).
+            DifalCredencialError: quando o certificado e-CNPJ não pode ser carregado.
+
+        Documentação: Manual GNRE Nacional 2.00 (demais UFs), Manual DUA-e 1.01b (ES);
+        DARE-SP sem manual oficial publicado.
+        """
         uf = validar_uf(uf_destino, "uf_destino")
         recibo = somente_digitos(numero_recibo)
         if not recibo:
@@ -82,6 +136,24 @@ class Difal:
         return self._provedor(uf).consultar(recibo, uf)
 
     def consultar_regras_uf(self, uf: str, receita: str) -> dict:
+        """
+        Consulta as regras da receita DIFAL na GNRE para a UF informada.
+
+        Args:
+            uf (str): UF favorecida a consultar.
+            receita (str): Código da receita (100102 ou 100129).
+
+        Returns:
+            dict: Configuração com ambiente, uf, situacao, receitas e raw.
+
+        Raises:
+            DifalValidacaoError: quando a UF ou a receita são inválidas.
+            NotImplementedError: quando a UF é SP ou ES (ainda não suportadas nesta consulta).
+            DifalSefazError: quando a chamada SOAP/HTTP da GNRE falha sem corpo de negócio.
+            DifalCredencialError: quando o certificado e-CNPJ não pode ser carregado.
+
+        Documentação: Manual GNRE Nacional 2.00.
+        """
         destino = validar_uf(uf, "uf")
         if destino in {"SP", "ES"}:
             raise NotImplementedError(_MENSAGEM_UF)
